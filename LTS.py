@@ -361,7 +361,7 @@ import threading
 import time
 
 # 程序版本
-VERSION = "v4.12.1"
+VERSION = "v4.12.2"
 
 # 用于客户端解析协议 1.2
 RESULTS = \
@@ -522,7 +522,7 @@ file.max_size           {:<12}16384           最大文件大小（字节数）
 """[1:-1]
 
 # 指令列表
-COMMAND_LIST = ["advertise", "admin", "ban", "broadcast", "config", "dashboard", "distribute", "doorman", "evaluate", "exit", "flood", "help", "kick", "save", "send", "shell", "transfer", "whisper"]
+COMMAND_LIST = ["admin", "advertise", "ban", "broadcast", "config", "dashboard", "distribute", "doorman", "evaluate", "exit", "flood", "help", "kick", "save", "send", "shell", "transfer", "whisper"]
 
 # 缩写表
 ABBREVIATION_TABLE = \
@@ -643,7 +643,7 @@ HELP_HINT_CONTENT = \
 简易命令行模式允许您直接输入并发送单行消息而省略对应指令名称，但会禁用其他指令。
 标注 * 的指令只有状态为 Admin 或 Root 的用户可以使用。
 标注 ** 的指令只有状态为 Root 的用户可以使用。
-对于 advertise 指令，除非执行该指令，广告只会在程序启动和进入聊天室时各显示一次。
+对于 advertise 指令，除非执行该指令，广告只会在程序启动时显示一次。
 对于 dashboard 指令，状态为 Root 的用户可以看到所有用户的 IP 地址，其他用户不能。
 对于 flood 指令，缩略表示形式可以和完整输入的 flood 混用，例如 flood S 会展开为 flood send。
 对于 evaluate 指令，该指令直接使用 eval() 函数实现，其中二进制发行版的 Python 版本为 3.6。
@@ -682,8 +682,14 @@ GUIDE = \
 # 广告
 ADVERTISEMENT = \
 """
+不要 $99.99，只要 $0.00，您就可以获取一份无广告版的 TouchFish v4 程序！
+现在就来联系客服下单抢购吧：https://qm.qq.com/q/mBIxVSg3Ru
+
+此处广告位招租，现在投放可享受高达 100% 的折扣！
+快来和我们的运营人员洽谈吧：ilovescratch@foxmail.com
+
 相关产品目录：https://touchfish.xin/touchfish/
-无关产品目录：https://supporttouchfish.ilovescratch.us.ci/
+无关产品目录：https://touchfish.us.ci/
 服务状态监控：https://status.ilovescratch.us.ci/status/default/
 机器状态监控：https://server.ilovescratch.us.ci/
 """[1:-1]
@@ -1550,8 +1556,8 @@ def do_config(arg, verbose=printc, by=-1):
 						if ips in [[], [""]]:
 							printc("此行输入不合法，请重新输入。")
 							continue
-						ips = [item for item in ips if not item in arg[1]]
 						arg[1] += ips
+				arg[1] = list(set(arg[1]))
 			if arg[0] == "ban.words":
 				printc("该操作将【清空】原有的屏蔽词列表，请谨慎操作！")
 				if not confirm():
@@ -1569,9 +1575,9 @@ def do_config(arg, verbose=printc, by=-1):
 						break
 					except BaseException:
 						line = ""
-					if line and not line in arg[1]:
+					if line:
 						arg[1].append(line)
-			arg[1] = repr(arg[1])
+			arg[1] = repr(list(set(arg[1])))
 		else:
 			hint = config_list[0] + '\n'
 			for line in config_list:
@@ -2275,8 +2281,8 @@ def thread_gate():
 			if data["type"] != "GATE.REQUEST" or not isinstance(data["username"], str) or not data["username"]:
 				raise
 		except:
-			for method in ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"]: # 检查是否为 HTTP 请求
-				if method in data:
+			for method in ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"]: # 检查是否为 HTTP（或 HTTPS）请求
+				if method in chunk:
 					try:
 						conntmp.send(bytes(WEBPAGE_CONTENT, encoding="ascii")) # 返回 HTML 提示页面
 						break
@@ -2668,8 +2674,14 @@ def main():
 		shortcut = "D"
 	os.system("") # 对 Windows 尝试开启 ANSI 转义字符（带颜色文本）支持
 	clear_screen()
-	printf(ADVERTISEMENT, "magenta") # 开头不应有换行，因此不调用 do_advertise
-	print()
+	prints("欢迎使用 TouchFish v4 聊天室！", "yellow")
+	prints("当前程序版本：{}".format(VERSION), "yellow")
+	prints("下面是我们的广告，请按 Ctrl + {} 继续。".format(shortcut), "yellow")
+	do_advertise()
+	try:
+		input()
+	except BaseException:
+		pass
 	
 	if config_read_result == "OK":
 		prints("配置文件 config.json 读取成功！", "yellow")
@@ -2681,8 +2693,6 @@ def main():
 		prints("下面将使用默认客户端配置启动程序。", "yellow")
 	print()
 	
-	prints("欢迎使用 TouchFish 聊天室！", "yellow")
-	prints("当前程序版本：{}".format(VERSION), "yellow")
 	prints("按下 Ctrl + {} 以按照配置文件中的配置自动启动。".format(shortcut), "yellow")
 	prints("按下 Enter 以指定启动配置。", "yellow")
 	
@@ -2843,9 +2853,8 @@ def main():
 			
 			side = "Server"
 			prints("启动成功！", "green")
-			# 响铃，显示引导文本，显示广告，显示加入提示
+			# 响铃，显示引导文本，显示加入提示
 			ring()
-			do_advertise()
 			prints(GUIDE, "yellow")
 			print()
 			if config["gate"]["enter_hint"]:
@@ -3067,8 +3076,7 @@ def main():
 			for i in first_data["chat_history"]:
 				print_message(i)
 				bell_countdown = 0 # 历史消息中的广播不需要额外响铃
-			# 显示引导文本，显示广告，显示加入提示
-			do_advertise()
+			# 显示引导文本，显示加入提示
 			prints(GUIDE, "yellow")
 			print()
 			if config["gate"]["enter_hint"]:
