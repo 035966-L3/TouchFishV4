@@ -361,7 +361,7 @@ import threading
 import time
 
 # 程序版本
-VERSION = "v4.12.2"
+VERSION = "v4.12.3"
 
 # 用于客户端解析协议 1.2
 RESULTS = \
@@ -386,6 +386,7 @@ RESULTS = \
 - [私聊] 标签的颜色
 - 私聊消息的消息头中中发送方和接收方之间的 -> 连接符
 - 其他用户发送的私聊消息的颜色
+- 启动时间的颜色
 - 启动阶段的成功提示
 蓝色 (blue):
 - [发给您的]，[您发送的] 标签的颜色
@@ -687,6 +688,8 @@ ADVERTISEMENT = \
 
 此处广告位招租，现在投放可享受高达 100% 的折扣！
 快来和我们的运营人员洽谈吧：ilovescratch@foxmail.com
+
+2027 年就要到来了，TouchFish 开发组祝你新年快乐！
 
 相关产品目录：https://touchfish.xin/touchfish/
 无关产品目录：https://touchfish.us.ci/
@@ -1195,12 +1198,11 @@ def process(message):
 		config[message["key"].split(".")[0]][message["key"].split(".")[1]] = message["value"]
 		return
 	if message["type"] == "SERVER.STOP.ANNOUNCE": # 服务端关闭 (协议 3.4.1)
-		if side == "Client": # 同上
-			announce(0)
-			prints("聊天室服务端已经关闭。", "cyan")
-			prints("\033[0m\033[1;36m再见！\033[0m")
-			exit_flag = True
-			return
+		announce(0)
+		prints("聊天室服务端已经关闭。", "cyan")
+		prints("\033[0m\033[1;36m再见！\033[0m")
+		exit_flag = True
+		return
 
 # 从 my_socket 读取数据，每次 128 KiB，读完为止
 def read():
@@ -2175,19 +2177,26 @@ def do_exit(arg=None):
 	global log_queue
 	global send_queue
 	global exit_flag
-	# 此处不能调用 dye 函数，因为需要使用 \033[0m
-	# 来清除 ANSI 文本序列带来的显示效果，
-	# 防止干扰用户后续的终端使用
-	print("\033[0m\033[1;36m再见！\033[0m")
+	
 	log_queue.put(json.dumps({"type": "SERVER.STOP.LOG", "time": time_str()})) # 协议 3.4.2
 	if side == "Server":
 		for i in range(len(users)):
-			if users[i]["status"] in ["Pending", "Online", "Admin", "Root"]:
+			if users[i]["status"] in ["Pending", "Online", "Admin"]:
 				send_queue.put(json.dumps({"to": i, "content": {"type": "SERVER.STOP.ANNOUNCE"}})) # 协议 3.4.1
-		while not send_queue.empty():
+		# 最后发给服务端自己
+		for i in range(len(users)):
+			if users[i]["status"] == "Root":
+				send_queue.put(json.dumps({"to": i, "content": {"type": "SERVER.STOP.ANNOUNCE"}})) # 协议 3.4.1
+		# 等待自己的 my_socket 把 exit_flag 设为 True 并处理控制台显示
+		while not exit_flag:
 			time.sleep(0.1)
 		server_socket.close()
-	exit_flag = True
+	if side == "Client":
+		# 此处不能调用 dye 函数，因为需要使用 \033[0m
+		# 来清除 ANSI 文本序列带来的显示效果，
+		# 防止干扰用户后续的终端使用
+		print("\033[0m\033[1;36m再见！\033[0m")
+		exit_flag = True
 	my_socket.close()
 	return
 
@@ -2284,7 +2293,7 @@ def thread_gate():
 			for method in ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"]: # 检查是否为 HTTP（或 HTTPS）请求
 				if method in chunk:
 					try:
-						conntmp.send(bytes(WEBPAGE_CONTENT, encoding="ascii")) # 返回 HTML 提示页面
+						conntmp.send(bytes(WEBPAGE_CONTENT, encoding="utf-8")) # 返回 HTML 提示页面
 						break
 					except:
 						pass
@@ -2676,7 +2685,7 @@ def main():
 	clear_screen()
 	prints("欢迎使用 TouchFish v4 聊天室！", "yellow")
 	prints("当前程序版本：{}".format(VERSION), "yellow")
-	prints("下面是我们的广告，请按 Ctrl + {} 继续。".format(shortcut), "yellow")
+	prints("下面是我们的广告，请按 Enter 或 Ctrl + {} 继续。".format(shortcut), "yellow")
 	do_advertise()
 	try:
 		input()
@@ -2852,9 +2861,16 @@ def main():
 				file.write(json.dumps({"type": "SERVER.START", "time": time_str(), "stamp": stamp, "version": VERSION, "config": config}) + "\n") # 协议 3.1
 			
 			side = "Server"
+			start_time = time_str()[0:19] # 由日期精确到秒
+			latest_date = start_time[0:10]
 			prints("启动成功！", "green")
-			# 响铃，显示引导文本，显示加入提示
+			# 响铃，输出启动时间，显示引导文本，显示加入提示
 			ring()
+			print()
+			prints("--- ({} 00:00:00) ---".format(latest_date), "yellow")
+			print()
+			prints("[服务端启动于 {}]".format(start_time), "green")
+			print()
 			prints(GUIDE, "yellow")
 			print()
 			if config["gate"]["enter_hint"]:
@@ -3013,6 +3029,7 @@ def main():
 			if message["result"] == "Accepted":
 				print()
 				prints("连接成功！", "green")
+				start_time = time_str()[0:19] # 由日期精确到秒
 				ring()
 			
 			if message["result"] == "Pending review":
@@ -3048,6 +3065,7 @@ def main():
 							print()
 							prints("服务端管理员 {} (UID = {}) 通过了您的连接请求。".format(message["operator"]["username"], message["operator"]["uid"]), "green")
 							prints("连接成功！", "green")
+							start_time = time_str()[0:19] # 由日期精确到秒
 							ring()
 							break
 					except SystemExit:
@@ -3076,7 +3094,17 @@ def main():
 			for i in first_data["chat_history"]:
 				print_message(i)
 				bell_countdown = 0 # 历史消息中的广播不需要额外响铃
-			# 显示引导文本，显示加入提示
+			# 输出启动时间，显示引导文本，显示加入提示
+			print()
+			if start_time[0:10] != latest_date:
+				if latest_date != "1949-10-01":
+					prints("--- ({} 23:59:59) ---".format(latest_date), "yellow")
+					print()
+				latest_date = start_time[0:10]
+				prints("--- ({} 00:00:00) ---".format(latest_date), "yellow")
+				print()
+			prints("[客户端连接于 {}]".format(start_time), "green")
+			print()
 			prints(GUIDE, "yellow")
 			print()
 			if config["gate"]["enter_hint"]:
