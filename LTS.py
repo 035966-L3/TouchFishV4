@@ -386,7 +386,6 @@ RESULTS = \
 - [私聊] 标签的颜色
 - 私聊消息的消息头中中发送方和接收方之间的 -> 连接符
 - 其他用户发送的私聊消息的颜色
-- 启动时间的颜色
 - 启动阶段的成功提示
 蓝色 (blue):
 - [发给您的]，[您发送的] 标签的颜色
@@ -2861,20 +2860,20 @@ def main():
 				file.write(json.dumps({"type": "SERVER.START", "time": time_str(), "stamp": stamp, "version": VERSION, "config": config}) + "\n") # 协议 3.1
 			
 			side = "Server"
-			start_time = time_str()[0:19] # 由日期精确到秒
-			latest_date = start_time[0:10]
 			prints("启动成功！", "green")
-			# 响铃，输出启动时间，显示引导文本，显示加入提示
+			# 响铃，输出启动时间，显示加入提示，显示引导文本
 			ring()
 			print()
-			prints("--- ({} 00:00:00) ---".format(latest_date), "yellow")
-			print()
-			prints("[服务端启动于 {}]".format(start_time), "green")
+			announce(0)
+			prints("服务端已经启动。", "cyan")
+			if config["gate"]["enter_hint"]:
+				prints("本聊天室的加入提示为：", "cyan")
+				prints(config["gate"]["enter_hint"], "red")
+				prints("加入提示到此结束。", "cyan")
+			else:
+				prints("本聊天室没有设置加入提示。", "cyan")
 			print()
 			prints(GUIDE, "yellow")
-			print()
-			if config["gate"]["enter_hint"]:
-				prints(config["gate"]["enter_hint"], "red")
 			
 			THREAD_GATE = threading.Thread(target=thread_gate)
 			THREAD_PROCESS = threading.Thread(target=thread_process)
@@ -3029,7 +3028,6 @@ def main():
 			if message["result"] == "Accepted":
 				print()
 				prints("连接成功！", "green")
-				start_time = time_str()[0:19] # 由日期精确到秒
 				ring()
 			
 			if message["result"] == "Pending review":
@@ -3065,7 +3063,6 @@ def main():
 							print()
 							prints("服务端管理员 {} (UID = {}) 通过了您的连接请求。".format(message["operator"]["username"], message["operator"]["uid"]), "green")
 							prints("连接成功！", "green")
-							start_time = time_str()[0:19] # 由日期精确到秒
 							ring()
 							break
 					except SystemExit:
@@ -3076,7 +3073,9 @@ def main():
 					seconds_consumed += 1
 					time.sleep(max(1 - (clock_end - clock_start), 0))
 			
+			
 			side = "Client"
+			print()
 			# 获取服务端通过协议 3.2 提供的完整上下文；
 			# 此时自己应当处于 Online 状态
 			read()
@@ -3094,21 +3093,17 @@ def main():
 			for i in first_data["chat_history"]:
 				print_message(i)
 				bell_countdown = 0 # 历史消息中的广播不需要额外响铃
-			# 输出启动时间，显示引导文本，显示加入提示
-			print()
-			if start_time[0:10] != latest_date:
-				if latest_date != "1949-10-01":
-					prints("--- ({} 23:59:59) ---".format(latest_date), "yellow")
-					print()
-				latest_date = start_time[0:10]
-				prints("--- ({} 00:00:00) ---".format(latest_date), "yellow")
-				print()
-			prints("[客户端连接于 {}]".format(start_time), "green")
+			# 输出启动时间，显示加入提示，显示引导文本
+			announce(0)
+			prints("客户端已经连接到服务端。", "cyan")
+			if config["gate"]["enter_hint"]:
+				prints("本聊天室的加入提示为：", "cyan")
+				prints(config["gate"]["enter_hint"], "red")
+				prints("加入提示到此结束。", "cyan")
+			else:
+				prints("本聊天室没有设置加入提示。", "cyan")
 			print()
 			prints(GUIDE, "yellow")
-			print()
-			if config["gate"]["enter_hint"]:
-				prints(config["gate"]["enter_hint"], "red")
 			
 			THREAD_INPUT = threading.Thread(target=thread_input)
 			THREAD_OUTPUT = threading.Thread(target=thread_output)
